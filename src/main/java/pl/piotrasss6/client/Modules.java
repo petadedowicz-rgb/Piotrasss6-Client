@@ -9,6 +9,8 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.option.SimpleOption;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import org.lwjgl.glfw.GLFW;
@@ -37,9 +39,12 @@ public final class Modules {
             new Def("fullbright", "Fullbright", "Pełna jasność (klawisz B)", false),
             new Def("screenshots", "Screenshot Manager", "Klawisze: otwórz folder zrzutów / usuń ostatni zrzut", true),
             new Def("crosshair", "Custom Crosshair", "Własny celownik (styl/rozmiar/kolor w Settings)", false),
-            new Def("autogg", "Auto GG", "Wysyła wiadomość po wykryciu końca gry na czacie", false));
+            new Def("autogg", "Auto GG", "Wysyła wiadomość po wykryciu końca gry na czacie", false),
+            new Def("freelook", "Freelook", "Przytrzymaj Left Alt i rozglądaj się bez obracania postaci", true),
+            new Def("armorwarning", "Armor Warning", "Ostrzeżenie na środku ekranu, gdy pancerz się kończy", true),
+            new Def("swordanim", "Sword Animation", "Zamach mieczem: miecz stoi pionowo i przewraca się w bok (jak na nagraniu)", true));
 
-    public static KeyBinding ZOOM, SPRINT, FULLBRIGHT, SS_FOLDER, SS_DELETE;
+    public static KeyBinding ZOOM, SPRINT, FULLBRIGHT, SS_FOLDER, SS_DELETE, FREELOOK;
 
     // ---- stan ----
     private static boolean zoomActive, fbApplied;
@@ -53,6 +58,7 @@ public final class Modules {
     }
 
     public static void init() {
+        FREELOOK = key("freelook", GLFW.GLFW_KEY_LEFT_ALT);
         ZOOM = key("zoom", GLFW.GLFW_KEY_C);
         SPRINT = key("sprint", GLFW.GLFW_KEY_V);
         FULLBRIGHT = key("fullbright", GLFW.GLFW_KEY_B);
@@ -99,7 +105,9 @@ public final class Modules {
     // ---- tick ----
     private static void tick(MinecraftClient mc) {
         Config.tick();
+        Freelook.tick(mc);
         if (mc.player == null || mc.options == null) return;
+        armorTick(mc);
         while (SPRINT.wasPressed()) { set("sprint", !on("sprint")); toast(mc, "Toggle Sprint", on("sprint")); }
         while (FULLBRIGHT.wasPressed()) { set("fullbright", !on("fullbright")); toast(mc, "Fullbright", on("fullbright")); }
         while (SS_FOLDER.wasPressed()) if (on("screenshots")) OsUtil.openFolder(screenshotDir());
@@ -151,12 +159,89 @@ public final class Modules {
     public static void shutdown() {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.options == null) return;
+        Freelook.stop(mc);
         if (zoomActive) zoomStop(mc);
         if (fbApplied) applyFullbright(false);
     }
 
     // ---- celownik ----
     public static void hudRender(DrawContext c, MinecraftClient mc) {
+        if (on("armorwarning")) drawWarning(c, mc);
+        drawCrosshair(c, mc);
+    }
+
+    // ---- ostrzeżenie o kończącym się pancerzu ----
+    private static final String[] PIECE = {"Hełm", "Napierśnik", "Spodnie", "Buty"};
+    private static final boolean[] low = new boolean[4];
+    private static final float[] lastPct = new float[4];
+    private static String warnTitle, warnSub;
+    private static long warnUntil, warnLast;
+
+    private static void warn(String title, String sub) {
+        warnTitle = title; warnSub = sub;
+        warnLast = System.currentTimeMillis();
+        warnUntil = warnLast + Config.I.warnSeconds * 1000L;
+    }
+    public static void testWarning() { warn("! PANCERZ SIĘ KOŃCZY !", "Hełm: 12% wytrzymałości"); }
+
+    private static final Item[] lastItem = new Item[4];
+    private static final int[] lastDamage = new int[4], pend = new int[4];
+    private static Object lastPlayer;
+    private static boolean skipWarn;
+
+    private static boolean foundInInventory(MinecraftClient mc, Item it, int dmg) {
+        if (it == null) return false;
+        var inv = mc.player.getInventory();
+        for (int s = 0; s < inv.size(); s++) { ItemStack st = inv.getStack(s); if (st.getItem() == it && st.getDamage() == dmg) return true; }
+        ItemStack cur = mc.player.currentScreenHandler.getCursorStack();
+        return cur.getItem() == it && cur.getDamage() == dmg;
+    }
+
+    private static void resetArmorState() { Arrays.fill(low, false); Arrays.fill(pend, 0); Arrays.fill(lastPct, 100f); skipWarn = true; }
+
+    private static void armorTick(MinecraftClient mc) {
+        if (!on("armorwarning")) { resetArmorState(); return; }
+        // nowy gracz (respawn, zmiana wymiaru, wejście na serwer) lub śmierć: zeruj stan, żeby nie było fałszywych alarmów
+        if (mc.player != lastPlayer || !mc.player.isAlive()) { lastPlayer = mc.player; resetArmorState(); return; }
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < 4; i++) {
+            ItemStack s = mc.player.getEquippedStack(Hud.Armor.S[i]);
+            boolean has = !s.isEmpty() && s.isDamageable();
+            float p = has ? 100f * (s.getMaxDamage() - s.getDamage()) / s.getMaxDamage() : -1f;
+            boolean isLow = has && p <= Config.I.warnPercent;
+
+            // "zniszczony" tylko, gdy element zniknął BEZ otwierania ekwipunku i nie leży w ekwipunku/na kursorze
+            if (pend[i] > 0) {
+                if (has || mc.currentScreen != null || foundInInventory(mc, lastItem[i], lastDamage[i])) pend[i] = 0;
+                else if (--pend[i] == 0) warn("! PANCERZ ZNISZCZONY !", PIECE[i] + " się zepsuł");
+            } else if (!has && low[i] && lastPct[i] <= 5f && mc.currentScreen == null) {
+                pend[i] = 6;     // ~0,3 s na dojście pakietów z serwera
+            }
+
+            if (isLow && !skipWarn && (!low[i] || (Config.I.warnRepeat && now - warnLast > 30000)))
+                warn("! PANCERZ SIĘ KOŃCZY !", PIECE[i] + ": " + Math.round(p) + "% wytrzymałości");
+            low[i] = isLow;
+            if (has) { lastPct[i] = p; lastItem[i] = s.getItem(); lastDamage[i] = s.getDamage(); }
+        }
+        skipWarn = false;
+    }
+
+    private static void drawWarning(DrawContext c, MinecraftClient mc) {
+        long now = System.currentTimeMillis();
+        if (warnTitle == null || now >= warnUntil || mc.currentScreen != null) return;
+        long left = warnUntil - now;
+        if (left > 1000 && (now / 300) % 2 == 1) return;          // miganie
+        int al = left < 1000 ? (int) (255 * left / 1000f) : 255;   // wygaszanie
+        if (al < 8) return;
+        int W = mc.getWindow().getScaledWidth(), H = mc.getWindow().getScaledHeight();
+        var tr = mc.textRenderer; var m = c.getMatrices();
+        m.push(); m.translate(W / 2f, H / 2f - 48f, 0f); m.scale(2f, 2f, 1f);
+        c.drawText(tr, warnTitle, -tr.getWidth(warnTitle) / 2, 0, (al << 24) | 0xFF4444, true);
+        m.pop();
+        c.drawText(tr, warnSub, W / 2 - tr.getWidth(warnSub) / 2, H / 2 - 48 + 20, (al << 24) | 0xFFFFFF, true);
+    }
+
+    private static void drawCrosshair(DrawContext c, MinecraftClient mc) {
         if (!on("crosshair") || mc.currentScreen != null || !mc.options.getPerspective().isFirstPerson()) return;
         Config k = Config.I;
         int cx = mc.getWindow().getScaledWidth() / 2, cy = mc.getWindow().getScaledHeight() / 2;

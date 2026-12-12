@@ -130,33 +130,57 @@ public final class Hud {
 
     static final class Armor extends Element {
         static final EquipmentSlot[] S = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-        final ItemStack[] st = new ItemStack[4]; final String[] tx = new String[4]; final int[] cl = new int[4]; int n;
-        ItemStack[] sample;
+        final ItemStack[] st = new ItemStack[5]; final String[] tx = new String[5]; final int[] cl = new int[5], tw = new int[5];
+        int n; ItemStack[] sample;
         Armor() { super("armor", "Armor HUD", "Pancerz i jego wytrzymałość", .90f, .40f, true); }
+
+        private void add(MinecraftClient mc, ItemStack s) {
+            st[n] = s;
+            int mode = Config.I.armorText;
+            if (s.isDamageable()) {
+                int max = s.getMaxDamage(), left = max - s.getDamage();
+                tx[n] = mode == 2 ? "" : (mode == 1 ? (100 * left / Math.max(1, max)) + "%" : left + "/" + max);
+                cl[n] = MathHelper.hsvToRgb(Math.max(0f, (float) left / max) / 3f, 1f, 1f) | 0xFF000000;
+            } else { tx[n] = mode != 2 && s.getCount() > 1 ? "x" + s.getCount() : ""; cl[n] = 0xFFFFFFFF; }
+            tw[n] = mc.textRenderer.getWidth(tx[n]); n++;
+        }
+
         boolean measure(MinecraftClient mc, boolean edit) {
-            n = 0; int mw = 0;
+            n = 0;
             boolean any = false;
             for (EquipmentSlot s : S) if (!mc.player.getEquippedStack(s).isEmpty()) any = true;
             if (!any && edit && sample == null)
                 sample = new ItemStack[]{new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.DIAMOND_CHESTPLATE), new ItemStack(Items.DIAMOND_LEGGINGS), new ItemStack(Items.DIAMOND_BOOTS)};
             for (int i = 0; i < 4; i++) {
                 ItemStack s = any ? mc.player.getEquippedStack(S[i]) : (edit ? sample[i] : ItemStack.EMPTY);
-                if (s.isEmpty()) continue;
-                st[n] = s;
-                if (s.isDamageable()) {
-                    int max = s.getMaxDamage(), left = max - s.getDamage();
-                    tx[n] = left + "/" + max;
-                    cl[n] = MathHelper.hsvToRgb(Math.max(0f, (float) left / max) / 3f, 1f, 1f) | 0xFF000000;
-                } else { tx[n] = ""; cl[n] = 0xFFFFFFFF; }
-                mw = Math.max(mw, mc.textRenderer.getWidth(tx[n])); n++;
+                if (!s.isEmpty()) add(mc, s);
             }
+            if (Config.I.armorHand) { ItemStack h = mc.player.getMainHandStack(); if (!h.isEmpty()) add(mc, h); }
             if (n == 0) return false;
-            cw = 20 + mw; ch = n * 18 - 2; return true;
+            boolean showText = Config.I.armorText != 2;
+            if (Config.I.armorHorizontal) {
+                int w = 0; for (int i = 0; i < n; i++) w += Math.max(18, tw[i] + 2);
+                cw = w; ch = 16 + (showText ? 10 : 0);
+            } else {
+                int mw = 0; for (int i = 0; i < n; i++) mw = Math.max(mw, tw[i]);
+                cw = showText ? 20 + mw : 16; ch = n * 18 - 2;
+            }
+            return true;
         }
+
         void draw(DrawContext c, MinecraftClient mc, int x, int y, int col) {
+            boolean h = Config.I.armorHorizontal;
+            int cx = x;
             for (int i = 0; i < n; i++) {
-                c.drawItem(st[i], x, y + i * 18);
-                c.drawText(mc.textRenderer, tx[i], x + 20, y + i * 18 + 4, cl[i], true);
+                if (h) {
+                    int w = Math.max(18, tw[i] + 2);
+                    c.drawItem(st[i], cx + (w - 16) / 2, y);
+                    if (!tx[i].isEmpty()) c.drawText(mc.textRenderer, tx[i], cx + (w - tw[i]) / 2, y + 18, cl[i], true);
+                    cx += w;
+                } else {
+                    c.drawItem(st[i], x, y + i * 18);
+                    if (!tx[i].isEmpty()) c.drawText(mc.textRenderer, tx[i], x + 20, y + i * 18 + 4, cl[i], true);
+                }
             }
         }
     }

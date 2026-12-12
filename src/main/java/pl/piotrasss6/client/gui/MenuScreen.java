@@ -17,6 +17,10 @@ public class MenuScreen extends Screen {
     private static final int YEL = 0xFFFFD60A, PANEL = 0xFF141414, PANEL2 = 0xFF1E1E1E, LINE = 0xFF2C2C2C, TXT = 0xFFEDEDED, MUTED = 0xFF8C8C8C, RED = 0xFFFF5555, ORG = 0xFFFFAA00, GRN = 0xFF55DD66;
     private static final int[] SWATCH = {0xFFD60A, 0xFFFFFF, 0xFF4D4D, 0x4CD964, 0x33B5FF, 0xFF66CC, 0xFFA500, 0xA855F7};
     private static final int HEADER = 26;
+    private static final String[] THEMES = {"Ciemny", "Żółty zmierzch", "Granat", "Fiolet", "Czerwień", "Zieleń", "Szary"};
+    private static final int[] BG_TOP = {0x0B0B0B, 0x2E2400, 0x001838, 0x240D3D, 0x3A0C0C, 0x0B2A14, 0x303030};
+    private static final int[] BG_BOT = {0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x0C0C0C};
+    private static final String[] ARMOR_TEXT = {"Wytrzymałość", "Procent", "Brak"};
     private enum Tab { HUD, MODS, SETTINGS }
     private static Tab last = Tab.HUD;
     private static String sel = "fps";
@@ -40,6 +44,10 @@ public class MenuScreen extends Screen {
     private Hud.Element dragEl; private float ddx, ddy;
     private String confirm = ""; private long confirmAt;
     private String ssStats = "";
+    private final float[] hsv = new float[3];
+    private String hsvKey = "", hexText = "";
+    private boolean hexFocus;
+    private java.util.function.IntConsumer hexSetter;
 
     public MenuScreen(Screen parent) { super(Text.literal("Piotrasss6 Client")); this.parent = parent; }
 
@@ -96,6 +104,52 @@ public class MenuScreen extends Screen {
         ly += 20;
     }
 
+    private static int hsvRgb(float h, float sat, float v) { return MathHelper.hsvToRgb(Math.min(h, 0.999f), sat, v) & 0xFFFFFF; }
+    private static void rgb2hsv(int rgb, float[] o) {
+        float r = ((rgb >> 16) & 255) / 255f, g = ((rgb >> 8) & 255) / 255f, b = (rgb & 255) / 255f;
+        float max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b)), d = max - min, h;
+        if (d == 0) h = 0; else if (max == r) h = ((g - b) / d) % 6; else if (max == g) h = (b - r) / d + 2; else h = (r - g) / d + 4;
+        h /= 6f; if (h < 0) h += 1f;
+        o[0] = h; o[1] = max == 0 ? 0 : d / max; o[2] = max;
+    }
+    private void applyHex() {
+        if (hexText.length() == 6 && hexSetter != null) { int v = Integer.parseInt(hexText, 16); hexSetter.accept(v); rgb2hsv(v, hsv); Config.dirty(); }
+    }
+
+    /** Pełny wybór koloru: gotowe kolory + suwaki odcień/nasycenie/jasność + pole HEX. */
+    private void colorPicker(DrawContext c, String key, int cur, java.util.function.IntConsumer set) {
+        if (!key.equals(hsvKey)) { hsvKey = key; rgb2hsv(cur, hsv); hexFocus = false; }
+        hexSetter = set;
+        swatches(c, cur, col -> { set.accept(col); rgb2hsv(col, hsv); });
+        String[] names = {"Odcień", "Nasycenie", "Jasność"};
+        int bx = lx + 62, bw = lw - 62 - 6;
+        for (int kind = 0; kind < 3; kind++) {
+            text(c, names[kind], lx, ly + 1, MUTED);
+            for (int px = 0; px < bw; px += 3) {
+                float t = px / (float) bw;
+                int col = kind == 0 ? hsvRgb(t, 1f, 1f) : kind == 1 ? hsvRgb(hsv[0], t, hsv[2]) : hsvRgb(hsv[0], hsv[1], t);
+                fill(c, bx + px, ly, bx + Math.min(px + 3, bw), ly + 10, 0xFF000000 | col);
+            }
+            int mk = bx + (int) (hsv[kind] * bw);
+            fill(c, mk - 1, ly - 2, mk + 1, ly + 12, 0xFFFFFFFF);
+            final int k2 = kind;
+            hit(bx, ly - 2, bw, 14, null, d -> {
+                hsv[k2] = MathHelper.clamp((float) ((d - bx) / bw), 0f, 1f);
+                set.accept(hsvRgb(hsv[0], hsv[1], hsv[2])); Config.dirty();
+            });
+            ly += 16;
+        }
+        text(c, "HEX  #", lx, ly + 3, MUTED);
+        int hx = lx + 40;
+        if (!hexFocus) hexText = String.format("%06X", cur & 0xFFFFFF);
+        fill(c, hx, ly, hx + 60, ly + 14, PANEL2);
+        border(c, hx, ly, 60, 14, hexFocus ? YEL : LINE);
+        text(c, hexText + (hexFocus && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : ""), hx + 4, ly + 3, TXT);
+        fill(c, hx + 68, ly + 1, hx + 82, ly + 13, 0xFF000000 | (cur & 0xFFFFFF));
+        hit(hx, ly, 60, 14, () -> { hexFocus = true; hexText = ""; }, null);
+        ly += 20;
+    }
+
     private void beginScroll(DrawContext c, int x, int y, int w, int h, int i) {
         idx = i;
         scroll[i] = MathHelper.clamp(scroll[i], 0, Math.max(0, contentH - h));
@@ -121,7 +175,7 @@ public class MenuScreen extends Screen {
         panelW = hud ? Math.min(250, width - 10) : Math.min(440, width - 20);
         panelX = hud ? width - panelW - 5 : (width - panelW) / 2;
         panelY = (height - panelH) / 2 + (int) ((1 - open) * 14);
-        if (!hud) fill(c, 0, 0, width, height, 0xB0000000);
+        if (!hud) backdrop(c);
         else { fill(c, width / 2, 0, width / 2 + 1, height, 0x22FFD60A); fill(c, 0, height / 2, width, height / 2 + 1, 0x22FFD60A); }
         for (Hud.Element e : Hud.ALL) if (e.sw > 0 && hud) border(c, (int) e.sx - 1, (int) e.sy - 1, (int) e.sw + 2, (int) e.sh + 2, e.id.equals(sel) ? YEL : 0x66FFFFFF);
 
@@ -150,6 +204,13 @@ public class MenuScreen extends Screen {
         switch (tab) { case HUD -> hudTab(c, ix, iy, iw, ih); case MODS -> modsTab(c, ix, iy, iw, ih); case SETTINGS -> settingsTab(c, ix, iy, iw, ih); }
     }
 
+    /** Tło menu: gradient wybranego motywu; w menu głównym (brak świata) w pełni kryjące. */
+    private void backdrop(DrawContext c) {
+        int t = Math.floorMod(Config.I.menuTheme, THEMES.length);
+        int al = client.world == null ? 255 : (int) (255 * Config.I.menuDim / 100f);
+        c.fillGradient(0, 0, width, height, a((al << 24) | BG_TOP[t]), a((al << 24) | BG_BOT[t]));
+    }
+
     // ---------- HUD ----------
     private void hudTab(DrawContext c, int x, int y, int w, int h) {
         beginScroll(c, x, y, w, h, 0);
@@ -174,7 +235,9 @@ public class MenuScreen extends Screen {
             stepper(c, "Przezroczystość", (int) (cf.opacity * 100) + "%", () -> { cf.opacity = Math.max(.1f, cf.opacity - .05f); Config.dirty(); }, () -> { cf.opacity = Math.min(1f, cf.opacity + .05f); Config.dirty(); });
             toggleRow(c, "Tło", cf.bg, () -> { cf.bg = !cf.bg; Config.dirty(); });
             text(c, "Kolor", lx, ly, MUTED); ly += 11;
-            swatches(c, cf.color, col -> cf.color = col);
+            colorPicker(c, "hud:" + el.id, cf.color, col -> cf.color = col);
+            button(c, lx, ly, lw, 16, "Zastosuj ten kolor do wszystkich elementów", false, () -> { for (Hud.Element e2 : Hud.ALL) e2.cfg().color = cf.color; Config.dirty(); });
+            ly += 22;
             button(c, lx, ly, lw / 2 - 2, 16, "Reset pozycji", false, () -> { Config.El d = el.cfg(); d.x = 0.05f; d.y = 0.05f; Config.dirty(); });
             button(c, lx + lw / 2 + 2, ly, lw / 2 - 2, 16, "Reset elementu", false, el::reset);
             ly += 22;
@@ -269,6 +332,34 @@ public class MenuScreen extends Screen {
     private void settingsTab(DrawContext c, int x, int y, int w, int h) {
         beginScroll(c, x, y, w, h, 2);
         Config k = Config.I;
+        label(c, "TŁO MENU");
+        stepper(c, "Motyw", THEMES[Math.floorMod(k.menuTheme, THEMES.length)], () -> { k.menuTheme = Math.floorMod(k.menuTheme - 1, THEMES.length); Config.dirty(); }, () -> { k.menuTheme = Math.floorMod(k.menuTheme + 1, THEMES.length); Config.dirty(); });
+        stepper(c, "Przyciemnienie", k.menuDim + "%", () -> { k.menuDim = Math.max(0, k.menuDim - 10); Config.dirty(); }, () -> { k.menuDim = Math.min(100, k.menuDim + 10); Config.dirty(); });
+        text(c, "W świecie tło jest półprzezroczyste; w menu głównym pełne.", lx, ly, MUTED); ly += 12;
+        label(c, "FREELOOK");
+        toggleRow(c, "Tryb przełączany (zamiast przytrzymania)", k.freelookToggle, () -> { k.freelookToggle = !k.freelookToggle; Config.dirty(); });
+        toggleRow(c, "Widok z 3. osoby podczas freelook", k.freelookThirdPerson, () -> { k.freelookThirdPerson = !k.freelookThirdPerson; Config.dirty(); });
+        text(c, "Klawisz: Left Alt (zmiana w Sterowaniu). Włącz moduł w MODS.", lx, ly, MUTED); ly += 12;
+        label(c, "ARMOR HUD");
+        stepper(c, "Układ", k.armorHorizontal ? "Poziomy" : "Pionowy", () -> { k.armorHorizontal = !k.armorHorizontal; Config.dirty(); }, () -> { k.armorHorizontal = !k.armorHorizontal; Config.dirty(); });
+        stepper(c, "Tekst", ARMOR_TEXT[k.armorText % 3], () -> { k.armorText = (k.armorText + 2) % 3; Config.dirty(); }, () -> { k.armorText = (k.armorText + 1) % 3; Config.dirty(); });
+        toggleRow(c, "Pokaż przedmiot z ręki", k.armorHand, () -> { k.armorHand = !k.armorHand; Config.dirty(); });
+        label(c, "ARMOR WARNING (ostrzeżenie na środku ekranu)");
+        stepper(c, "Próg ostrzeżenia", k.warnPercent + "%", () -> { k.warnPercent = Math.max(5, k.warnPercent - 5); Config.dirty(); }, () -> { k.warnPercent = Math.min(50, k.warnPercent + 5); Config.dirty(); });
+        stepper(c, "Czas wyświetlania", k.warnSeconds + "s", () -> { k.warnSeconds = Math.max(2, k.warnSeconds - 1); Config.dirty(); }, () -> { k.warnSeconds = Math.min(15, k.warnSeconds + 1); Config.dirty(); });
+        toggleRow(c, "Powtarzaj co 30 s, gdy nadal niski", k.warnRepeat, () -> { k.warnRepeat = !k.warnRepeat; Config.dirty(); });
+        button(c, lx, ly, lw, 16, "Pokaż testowe ostrzeżenie (zamknij menu, by zobaczyć)", false, Modules::testWarning);
+        ly += 22;
+        label(c, "SWORD ANIMATION (zamach mieczem)");
+        stepper(c, "Rozmiar miecza", k.swordScale + "%", () -> { k.swordScale = Math.max(20, k.swordScale - 5); Config.dirty(); }, () -> { k.swordScale = Math.min(120, k.swordScale + 5); Config.dirty(); });
+        stepper(c, "Pozycja w poziomie", "" + k.swordX, () -> { k.swordX = Math.max(-80, k.swordX - 4); Config.dirty(); }, () -> { k.swordX = Math.min(40, k.swordX + 4); Config.dirty(); });
+        stepper(c, "Pozycja w pionie", "" + k.swordY, () -> { k.swordY = Math.max(-40, k.swordY - 4); Config.dirty(); }, () -> { k.swordY = Math.min(80, k.swordY + 4); Config.dirty(); });
+        stepper(c, "Pochylenie w spoczynku", k.swordIdle + "°", () -> { k.swordIdle = Math.max(-60, k.swordIdle - 5); Config.dirty(); }, () -> { k.swordIdle = Math.min(90, k.swordIdle + 5); Config.dirty(); });
+        stepper(c, "Kąt zamachu", k.swordAngle + "°", () -> { k.swordAngle = Math.max(30, k.swordAngle - 5); Config.dirty(); }, () -> { k.swordAngle = Math.min(200, k.swordAngle + 5); Config.dirty(); });
+        button(c, lx, ly, lw, 16, "Przywróć domyślną animację miecza", false, () -> { k.swordIdle = 35; k.swordAngle = 125; k.swordScale = 60; k.swordX = -28; k.swordY = 20; Config.dirty(); });
+        ly += 20;
+        toggleRow(c, "Zastąp domyślny zamach", k.swordNoVanilla, () -> { k.swordNoVanilla = !k.swordNoVanilla; Config.dirty(); });
+        text(c, "Działa dla mieczy w pierwszej osobie (prawa/główna ręka).", lx, ly, MUTED); ly += 12;
         label(c, "ZOOM");
         stepper(c, "Przybliżenie", String.format(Locale.ROOT, "%.1fx", k.zoomFactor), () -> { k.zoomFactor = Math.max(1.5f, k.zoomFactor - .5f); Config.dirty(); }, () -> { k.zoomFactor = Math.min(12f, k.zoomFactor + .5f); Config.dirty(); });
         toggleRow(c, "Płynny zoom", k.zoomSmooth, () -> { k.zoomSmooth = !k.zoomSmooth; Config.dirty(); });
@@ -279,7 +370,7 @@ public class MenuScreen extends Screen {
         stepper(c, "Przerwa", "" + k.crossGap, () -> { k.crossGap = Math.max(0, k.crossGap - 1); Config.dirty(); }, () -> { k.crossGap = Math.min(12, k.crossGap + 1); Config.dirty(); });
         stepper(c, "Grubość", "" + k.crossThickness, () -> { k.crossThickness = Math.max(1, k.crossThickness - 1); Config.dirty(); }, () -> { k.crossThickness = Math.min(6, k.crossThickness + 1); Config.dirty(); });
         text(c, "Kolor", lx, ly, MUTED); ly += 11;
-        swatches(c, k.crossColor, col -> k.crossColor = col);
+        colorPicker(c, "cross", k.crossColor, col -> k.crossColor = col);
         text(c, "Włącz moduł 'Custom Crosshair' w zakładce MODS.", lx, ly, MUTED); ly += 12;
         label(c, "AUTO GG");
         String[] msgs = {"gg", "GG", "gg wp", "good game", "/gg"};
@@ -301,7 +392,7 @@ public class MenuScreen extends Screen {
     // ---------- wejście ----------
     @Override public boolean mouseClicked(double x, double y, int button) {
         if (button != 0) return super.mouseClicked(x, y, button);
-        searchFocus = false;
+        searchFocus = false; hexFocus = false;
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (h.in(x, y)) { if (h.drag != null) { drag = h; h.drag.accept(x); } if (h.click != null) h.click.run(); return true; }
@@ -331,10 +422,23 @@ public class MenuScreen extends Screen {
         scroll[tab.ordinal()] -= (float) v * 14; return true;
     }
     @Override public boolean charTyped(char ch, int mods) {
+        if (hexFocus) {
+            if (Character.digit(ch, 16) >= 0 && hexText.length() < 6) { hexText += Character.toUpperCase(ch); applyHex(); }
+            return true;
+        }
         if (searchFocus && ch >= 32 && search.length() < 40) { search += ch; return true; }
         return super.charTyped(ch, mods);
     }
     @Override public boolean keyPressed(int key, int scan, int mods) {
+        if (hexFocus) {
+            if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) hexFocus = false;
+            else if (key == GLFW.GLFW_KEY_BACKSPACE && !hexText.isEmpty()) hexText = hexText.substring(0, hexText.length() - 1);
+            else if (key == GLFW.GLFW_KEY_V && (mods & GLFW.GLFW_MOD_CONTROL) != 0) {
+                String clip = client.keyboard.getClipboard().replace("#", "").trim();
+                if (clip.matches("[0-9a-fA-F]{6}")) { hexText = clip.toUpperCase(); applyHex(); }
+            }
+            return true;
+        }
         if (searchFocus) {
             if (key == GLFW.GLFW_KEY_ESCAPE) { searchFocus = false; return true; }
             if (key == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) search = search.substring(0, search.length() - 1);

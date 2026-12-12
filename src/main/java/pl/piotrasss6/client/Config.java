@@ -33,6 +33,21 @@ public final class Config {
     public int crossColor = 0xFFD60A;
     public String ggMessage = "gg";
     public int ggDelayTicks = 20;
+    // tło menu
+    public int menuTheme = 0, menuDim = 70;
+    // armor hud
+    public boolean armorHorizontal = false, armorHand = false;
+    public int armorText = 0;                 // 0 wytrzymałość, 1 procent, 2 brak
+    // ostrzeżenie o kończącym się pancerzu
+    public int warnPercent = 15, warnSeconds = 5;
+    public boolean warnRepeat = true;
+    // animacja miecza
+    public int swordIdle = 35, swordAngle = 125;   // stopnie
+    public int swordScale = 60, swordX = -28, swordY = 20;   // skala w %, przesunięcie w setnych jednostki
+    public int cfgRev = 0;
+    public boolean swordNoVanilla = true;
+    // freelook
+    public boolean freelookToggle = false, freelookThirdPerson = true;
     public List<String> ggPatterns = new ArrayList<>(List.of(
             "you won", "victory!", "has won the game", "winner:", "you have won", "game over"));
 
@@ -58,6 +73,9 @@ public final class Config {
         if (I.modules == null) I.modules = new LinkedHashMap<>();
         if (I.profiles == null) I.profiles = new LinkedHashMap<>();
         if (I.ggPatterns == null) I.ggPatterns = new ArrayList<>();
+        if (I.cfgRev < 2) {   // migracja: nowe domyślne ustawienia animacji miecza (starsze wartości dawały zły wygląd)
+            I.swordIdle = 35; I.swordAngle = 125; I.swordScale = 60; I.swordX = -28; I.swordY = 20; I.cfgRev = 2; dirty = true;
+        }
     }
 
     public static void dirty() { dirty = true; }
