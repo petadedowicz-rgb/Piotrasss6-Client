@@ -5,7 +5,6 @@ import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.item.HeldItemRenderer;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
-import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.RotationAxis;
@@ -27,7 +26,7 @@ public abstract class HeldItemRendererMixin {
     private void piotr$sword(AbstractClientPlayerEntity player, float tickDelta, float pitch, Hand hand, float swingProgress,
                              ItemStack item, float equipProgress, MatrixStack matrices, VertexConsumerProvider vc, int light, CallbackInfo ci) {
         SwordAnim.active = false;
-        if (hand != Hand.MAIN_HAND || !SwordAnim.enabled() || !item.isIn(ItemTags.SWORDS)) return;
+        if (hand != Hand.MAIN_HAND || !SwordAnim.enabled() || !SwordAnim.appliesTo(item, player.isUsingItem())) return;
         SwordAnim.active = true;
         float side = player.getMainArm() == Arm.RIGHT ? 1f : -1f;
         float s = Math.max(0.2f, Config.I.swordScale / 100f);
