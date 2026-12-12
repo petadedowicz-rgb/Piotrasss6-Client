@@ -10,6 +10,8 @@ import net.minecraft.util.math.MathHelper;
 public final class SwordAnim {
     /** Ustawiane przez mixin na czas renderowania jednego miecza (odczytuje je redirect domyślnego zamachu). */
     public static boolean active;
+    /** Czy mixin wykonał matrices.push() (musi być zbalansowany pop() na końcu renderowania). */
+    public static boolean pushed;
 
     public static boolean enabled() { return Modules.on("swordanim"); }
 

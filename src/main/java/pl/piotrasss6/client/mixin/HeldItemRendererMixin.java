@@ -23,12 +23,14 @@ public abstract class HeldItemRendererMixin {
     @Shadow protected abstract void applySwingOffset(MatrixStack matrices, Arm arm, float swingProgress);
 
     /** Obraca miecz wokół jego punktu zaczepienia (rolka), zanim gra nałoży własne przesunięcia. */
-    @Inject(method = "renderFirstPersonItem", at = @At("HEAD"), require = 0)
+    @Inject(method = "renderFirstPersonItem", at = @At("HEAD"), require = 1)
     private void piotr$sword(AbstractClientPlayerEntity player, float tickDelta, float pitch, Hand hand, float swingProgress,
                              ItemStack item, float equipProgress, MatrixStack matrices, VertexConsumerProvider vc, int light, CallbackInfo ci) {
         SwordAnim.active = false;
         if (hand != Hand.MAIN_HAND || !SwordAnim.enabled() || !SwordAnim.appliesTo(item, player.isUsingItem())) return;
         SwordAnim.active = true;
+        matrices.push();            // izolacja: transformacja nie może przeciec na drugą rękę
+        SwordAnim.pushed = true;
         float side = player.getMainArm() == Arm.RIGHT ? 1f : -1f;
         float s = Math.max(0.2f, Config.I.swordScale / 100f);
         // 1) przesuń miecz z rogu ekranu w stronę środka, 2) obróć i 3) zmniejsz wokół punktu uchwytu
@@ -37,6 +39,14 @@ public abstract class HeldItemRendererMixin {
         matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(SwordAnim.roll(swingProgress) * side));
         matrices.scale(s, s, s);
         matrices.translate(-0.56f * side, 0.52f, 0.72f);
+    }
+
+    /** Cofa naszą transformację, żeby przedmiot w drugiej ręce rysował się w swoim miejscu. */
+    @Inject(method = "renderFirstPersonItem", at = @At("RETURN"), require = 1)
+    private void piotr$swordPost(AbstractClientPlayerEntity player, float tickDelta, float pitch, Hand hand, float swingProgress,
+                                 ItemStack item, float equipProgress, MatrixStack matrices, VertexConsumerProvider vc, int light, CallbackInfo ci) {
+        if (SwordAnim.pushed) { matrices.pop(); SwordAnim.pushed = false; }
+        SwordAnim.active = false;
     }
 
     /**
