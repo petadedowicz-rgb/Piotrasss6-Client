@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import pl.piotrasss6.client.Config;
@@ -36,6 +37,17 @@ public abstract class HeldItemRendererMixin {
         matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(SwordAnim.roll(swingProgress) * side));
         matrices.scale(s, s, s);
         matrices.translate(-0.56f * side, 0.52f, 0.72f);
+    }
+
+    /**
+     * Po ataku gra "opuszcza" przedmiot (efekt cooldownu z 1.9+). Skaluje to opuszczanie w dół,
+     * gdy działa nasza animacja (domyślnie zostaje 20% oryginalnego ruchu).
+     */
+    @ModifyArg(method = "renderFirstPersonItem",
+               at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/item/HeldItemRenderer;applyEquipOffset(Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/util/Arm;F)V"),
+               index = 2, require = 0)
+    private float piotr$noDip(float equipProgress) {
+        return SwordAnim.active ? equipProgress * Config.I.swordDip / 100f : equipProgress;
     }
 
     /** Pomija domyślny łuk zamachu miecza (zastępuje go nasza animacja). */

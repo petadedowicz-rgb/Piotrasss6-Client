@@ -356,9 +356,10 @@ public class MenuScreen extends Screen {
         stepper(c, "Rozmiar przedmiotu", k.swordScale + "%", () -> { k.swordScale = Math.max(20, k.swordScale - 5); Config.dirty(); }, () -> { k.swordScale = Math.min(120, k.swordScale + 5); Config.dirty(); });
         stepper(c, "Pozycja w poziomie", "" + k.swordX, () -> { k.swordX = Math.max(-80, k.swordX - 4); Config.dirty(); }, () -> { k.swordX = Math.min(40, k.swordX + 4); Config.dirty(); });
         stepper(c, "Pozycja w pionie", "" + k.swordY, () -> { k.swordY = Math.max(-40, k.swordY - 4); Config.dirty(); }, () -> { k.swordY = Math.min(80, k.swordY + 4); Config.dirty(); });
+        stepper(c, "Opuszczanie przy ataku", k.swordDip + "%", () -> { k.swordDip = Math.max(0, k.swordDip - 10); Config.dirty(); }, () -> { k.swordDip = Math.min(100, k.swordDip + 10); Config.dirty(); });
         stepper(c, "Pochylenie w spoczynku", k.swordIdle + "°", () -> { k.swordIdle = Math.max(-60, k.swordIdle - 5); Config.dirty(); }, () -> { k.swordIdle = Math.min(90, k.swordIdle + 5); Config.dirty(); });
         stepper(c, "Kąt zamachu", k.swordAngle + "°", () -> { k.swordAngle = Math.max(30, k.swordAngle - 5); Config.dirty(); }, () -> { k.swordAngle = Math.min(200, k.swordAngle + 5); Config.dirty(); });
-        button(c, lx, ly, lw, 16, "Przywróć domyślne ustawienia animacji", false, () -> { k.swordIdle = 35; k.swordAngle = 125; k.swordScale = 60; k.swordX = -28; k.swordY = 20; Config.dirty(); });
+        button(c, lx, ly, lw, 16, "Przywróć domyślne ustawienia animacji", false, () -> { k.swordIdle = 35; k.swordAngle = 125; k.swordScale = 60; k.swordX = -28; k.swordY = 20; k.swordDip = 20; Config.dirty(); });
         ly += 20;
         toggleRow(c, "Zastąp domyślny zamach", k.swordNoVanilla, () -> { k.swordNoVanilla = !k.swordNoVanilla; Config.dirty(); });
         text(c, "Działa w pierwszej osobie w głównej ręce; nie dotyczy map, kuszy i używania przedmiotów (jedzenie, łuk, tarcza).", lx, ly, MUTED); ly += 12;

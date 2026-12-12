@@ -44,6 +44,7 @@ public final class Config {
     // animacja miecza
     public int swordIdle = 35, swordAngle = 125;   // stopnie
     public int swordScale = 60, swordX = -28, swordY = 20;   // skala w %, przesunięcie w setnych jednostki
+    public int swordDip = 20;    // ile % standardowego opuszczania przedmiotu po ataku zostaje (0 = wcale)
     public int animTarget = 2;   // 0 miecze, 1 miecze i narzędzia, 2 wszystkie przedmioty
     public int cfgRev = 0;
     public boolean swordNoVanilla = true;
